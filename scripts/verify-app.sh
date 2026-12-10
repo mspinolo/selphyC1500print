@@ -24,4 +24,27 @@ ent=$(codesign -d --entitlements - --xml "$app" 2>/dev/null || codesign -d --ent
 for k in com.apple.security.app-sandbox com.apple.security.files.user-selected.read-write com.apple.security.files.bookmarks.app-scope com.apple.security.print com.apple.security.network.client com.apple.security.files.downloads.read-write; do
   echo "$ent" | grep -q "$k" || { echo "::error::missing entitlement $k"; exit 1; }
 done
+# Photos can be opened with the app (Finder's Open With, Dock icon, AirDrop).
+types=$(/usr/libexec/PlistBuddy -c "Print :CFBundleDocumentTypes:0:LSItemContentTypes" "$app/Contents/Info.plist")
+for t in public.heic public.jpeg public.png public.tiff; do
+  grep -q "$t" <<< "$types" || { echo "::error::document type $t not declared"; exit 1; }
+done
+# The Share extension: in place, signed, sandboxed, same version as the app, entry point and
+# principal class present.
+appex="$app/Contents/PlugIns/SELPHYShare.appex"
+plist="$appex/Contents/Info.plist"
+plutil -lint "$plist"
+[ "$(/usr/libexec/PlistBuddy -c "Print :NSExtension:NSExtensionPointIdentifier" "$plist")" = com.apple.share-services ] \
+  || { echo "::error::Share extension: wrong extension point"; exit 1; }
+[ "$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$plist")" = \
+  "$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$app/Contents/Info.plist")" ] \
+  || { echo "::error::Share extension: version differs from the app's"; exit 1; }
+exe="$appex/Contents/MacOS/$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$plist")"
+[ -x "$exe" ] || { echo "::error::Share extension: executable missing"; exit 1; }
+principal=$(/usr/libexec/PlistBuddy -c "Print :NSExtension:NSExtensionPrincipalClass" "$plist")
+strings "$exe" | grep -q "$principal" || { echo "::error::Share extension: class $principal not in the executable"; exit 1; }
+nm -u "$exe" | grep -q "_NSExtensionMain" || { echo "::error::Share extension: does not start in NSExtensionMain"; exit 1; }
+codesign --verify --strict "$appex"
+appex_ent=$(codesign -d --entitlements - --xml "$appex" 2>/dev/null || codesign -d --entitlements :- "$appex")
+echo "$appex_ent" | grep -q com.apple.security.app-sandbox || { echo "::error::Share extension: not sandboxed"; exit 1; }
 /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$app/Contents/Info.plist"

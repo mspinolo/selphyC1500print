@@ -31,7 +31,8 @@ printer profile, add the photos, generate then print or save — with the one to
 evidence. Then it has three columns:
 
 - **Photos** (left; hide or show it with the sidebar button or ⌃⌘S): add JPEG, JPEG XL, HEIC (as an iPhone
-  takes them), AVIF, WebP, PNG or TIFF files with **+**, **File > Add Photos…** (⌘O) or by dragging them in; ↑ and ↓ move through
+  takes them), AVIF, WebP, PNG or TIFF files with **+**, **File > Add Photos…** (⌘O) or by dragging them in, or send
+  them from other apps (see *Photos from other apps and from the iPhone* below); ↑ and ↓ move through
   the list, ⌫ removes a photo (the trash button at the foot removes them all). Originals are never
   modified. Once the copies are made, each photo says *Copy ready*, or *Settings
   changed* when the rendering intent, the format or the profile changed after they were made.
@@ -71,6 +72,33 @@ judged against a neutral surround, as in darktable. *Light* and *Dark* follow th
 colours; the photo keeps the middle grey around it, but the light or dark window around the preview
 still changes how its colours look, so judge them in the neutral grey theme or in the full-screen
 view.
+
+### Photos from other apps and from the iPhone
+
+- **Share menu.** In Photos, the Finder, Preview, Safari (an image, not a page) and the other apps
+  with a **Share** button or menu, choose **SELPHY CP1500 Print**: the app opens (or comes to the
+  front) with the photos added to the list, as if they had been dropped on it. The photos arrive
+  exactly as the sharing app hands them over (Photos gives the original, HEIC included, unless
+  its own sharing options say otherwise); the app never changes them. If the entry is missing,
+  turn it on in **System Settings > General > Login Items & Extensions > Sharing** (it appears
+  after the app has been opened once from the Applications folder).
+- **Open With and the Dock.** In the Finder, **right-click a photo > Open With > SELPHY CP1500
+  Print**, or drop photos on the app's icon in the Dock. The app is only offered: it never becomes
+  the default app for your photos.
+- **AirDrop from the iPhone.** The photos AirDrop receives go to the **Downloads** folder (macOS
+  does not let you change that). To have them added by themselves, turn on **Settings > Files > AirDrop >
+  Add the photos received with AirDrop** and choose Downloads once: while the app is open, every
+  photo that arrives there *with AirDrop* joins the list within a couple of seconds. The other
+  downloads and the files already there are left alone, and nothing in the folder is moved or
+  deleted. With the option off (the default), or with the app closed, open them from Downloads:
+  the Finder shows them selected, so **Share > SELPHY CP1500 Print**, Open With, the Dock icon or
+  a drag into the window.
+- The status line says how many photos were added; files that are not photos the app reads are
+  left out, and it says so.
+- Originals stay read-only. A photo that another app only lends for a moment (Photos and the Share
+  menu hand over temporary files) is copied first into the app's own folder of received photos,
+  which is emptied at the next launch; a photo in your folders (Downloads, Pictures, a disk) is
+  used where it is.
 
 ## 3. Full-screen view
 
@@ -128,6 +156,10 @@ and only resampled when its size differs (once, with Lanczos in linear light); a
 is turned a quarter turn without resampling. macOS then has nothing left to scale or convert.
 A photo is never stretched: *Fit the whole image* (default) leaves white margins where its
 proportions differ from the paper's; *Fill the paper* covers the sheet by cropping the edges.
+With *Fill the paper*, drag the photo in the **Postcard layout** view to choose which part stays
+on the sheet (the dimmed part is cut off); **Centre** puts the crop back in the middle. Only the
+crop moves: the photo keeps its size and proportions. The position is kept for each photo until
+it is removed from the list, and the print uses it.
 
 **Photos per sheet** (inspector): 1, 2 or 4. With two or four, the photos of the list go on the
 sheets in order (a last sheet with fewer photos leaves its other places white). The **Postcard
@@ -254,7 +286,8 @@ Three tabs:
   profile, as the ICC specification requires), and the scanner profile of the validation assistant.
 - **Files**: the folder for the temporary copies (the system one by default; a chosen folder gets
   a subfolder "SELPHY CP1500 Print temporary", and only the app's own sessions older than 24 hours
-  are ever removed from it).
+  are ever removed from it) and the photos received with AirDrop (off by default; see *Photos
+  from other apps and from the iPhone*).
 - **General**: language (English / Italiano), interface theme (**neutral grey**, the default —
   darktable's grey, recommended when judging colours — light or dark), the neutral grey behind the
   photo in the preview, the reminder shown before printing, and **Updates**: the daily check for a
@@ -288,6 +321,7 @@ off in Settings > General.
 | "can't be opened because Apple cannot check it" | right-click → Open, or the `xattr` command above |
 | no preview, message about the profile | the profile you chose may have moved: choose it again, or **Use the built-in profile** in Settings |
 | thumbnails stay grey | the file cannot be decoded by macOS; check it opens in Preview |
+| *SELPHY CP1500 Print* missing from the Share menu | open the app once from the Applications folder, then turn it on in System Settings > General > Login Items & Extensions > Sharing |
 | prints look washed out or too contrasty | check Image Optimize on the printer (it turns itself back on) |
 | scanner check far above 5 ΔE00 | read the findings under the result: profile applied twice / not at all, a profile that misses its own patches, wrong chart edition, an automatic scan correction on |
 | "ColorChecker again" differs from the scanner check | a setting of the scanning software changed: compare it with the help in the scanner check before scanning the prints |

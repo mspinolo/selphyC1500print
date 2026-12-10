@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- The "SELPHY CP1500 Print" entry of the macOS Share menu. scripts/make-app.sh copies the
+         app's version into it. -->
+    <key>CFBundleDevelopmentRegion</key><string>en</string>
+    <key>CFBundleExecutable</key><string>SELPHYShareExtension</string>
+    <key>CFBundleIdentifier</key><string>it.spinolo.selphycp1500print.share</string>
+    <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+    <key>CFBundleName</key><string>SELPHY CP1500 Print</string>
+    <key>CFBundleDisplayName</key><string>SELPHY CP1500 Print</string>
+    <key>CFBundlePackageType</key><string>XPC!</string>
+    <key>CFBundleShortVersionString</key><string>0.0.0</string>
+    <key>CFBundleVersion</key><string>1</string>
+    <key>LSMinimumSystemVersion</key><string>27.0</string>
+    <key>NSExtension</key>
+    <dict>
+        <key>NSExtensionPointIdentifier</key><string>com.apple.share-services</string>
+        <key>NSExtensionPrincipalClass</key><string>SELPHYShareViewController</string>
+        <key>NSExtensionAttributes</key>
+        <dict>
+            <!-- Offered only for photos (one or more), not for text or web pages. -->
+            <key>NSExtensionActivationRule</key>
+            <dict>
+                <key>NSExtensionActivationSupportsImageWithMaxCount</key><integer>100</integer>
+            </dict>
+        </dict>
+    </dict>
+</dict>
+</plist>

@@ -32,8 +32,9 @@ every release's notes.
 ## How to release
 1. Update `CHANGELOG.md` (a `## [x.y.z]` section is required: it becomes the release notes)
    and the version in `Packaging/Info.plist`; on `next`, wait for green CI, then move `main` to it.
-2. Either push the tag (`git tag vX.Y.Z && git push origin vX.Y.Z`) or run the workflow manually on `main` (Actions → macOS build → Run workflow, "release" ticked; refused on other branches): the CI then creates the tag.
-3. The workflow publishes the zip and its SHA-256 as a GitHub release (a pre-release for `0.x`).
+2. Either push the tag (`git tag vX.Y.Z && git push origin vX.Y.Z`) or run the workflow manually on `main` (Actions → macOS build → Run workflow, "release" ticked; on another branch it publishes a pre-release): the CI then creates the tag.
+3. The workflow publishes the zip and its SHA-256 as a GitHub release (a pre-release for `0.x` and for a release started from any branch other than `main`, such as a
+   feature line published before it reaches `main`; the app's update check offers only full releases).
    If the same commit already passed every job on `next` or `main` (Linux checks, Swift tests,
    app build and verification), the release takes the app that run built and verified, after
    checking its version and checksum, instead of building and testing it again; otherwise the
@@ -46,8 +47,9 @@ every release's notes.
   without the macOS jobs (`CLAUDE.md`, the working rules for Claude sessions, counts as documentation).
 - The macOS jobs run side by side: `test` (the Swift tests that compute, in parallel, one
   process per test), `windows` (the tests that open windows, one after another as before),
-  `package` (the .app) and, on `next` and pull requests, `snapshots` (the windows rendered for
-  design review, published to the `ui-snapshots` branch). The classes that open windows are named once, in the
+  then, on `next` and pull requests, the window snapshots (the windows rendered for design review,
+  published to the `ui-snapshots` branch) with the build it has already made) and `package` (the
+  .app). The classes that open windows are named once, in the
   workflow's `WINDOW_TESTS`; each job checks that every test it owns ran exactly once, so no test
   can be lost between the two. Timings and model checks printed by the tests are collected through
   `SELPHY_TEST_DIAGNOSTICS` into the summary annotation.

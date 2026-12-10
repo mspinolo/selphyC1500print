@@ -1,12 +1,13 @@
 import SwiftUI
 import ImageIO
+import PhotoImport
 
 /// Image files the app accepts (also used to filter dropped files).
 enum PhotoFiles {
-    static let extensions: Set<String> = ["jpg", "jpeg", "png", "tif", "tiff", "jxl", "heic", "heif", "avif", "webp"]
+    static let extensions = PhotoImport.fileExtensions
 
     static func isSupported(_ url: URL) -> Bool {
-        extensions.contains(url.pathExtension.lowercased())
+        PhotoImport.isSupported(url)
     }
 
     /// A high-dynamic-range encoding (PQ or HLG, as in an HDR AVIF or HEIC): it cannot be printed

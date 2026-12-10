@@ -1,6 +1,7 @@
 import SwiftUI
 import UniformTypeIdentifiers
 import AppKit
+import PhotoImport
 
 /// Progress of a conversion batch, updated from a background thread through the main queue.
 @MainActor
@@ -35,6 +36,8 @@ struct ContentView: View {
     @State private var previewPhoto: URL?
     /// Where each photo goes when several share a sheet (set in the Postcard layout view).
     @State private var sheetArrangement = SheetArrangement()
+    /// With *Fill the paper*: where the crop of each photo lies, when moved from the middle (by photo).
+    @State private var cropPositions: [URL: CropPosition] = [:]
     /// Counts the copies generated: each time the preview turns to the Postcard layout.
     @State private var copiesGeneratedCount = 0
     @State private var access = PhotoAccess()
@@ -94,9 +97,8 @@ struct ContentView: View {
         return selectedPhotos.first
     }
 
-    /// JPEG XL needs a recent ImageIO (macOS 14+); it is skipped if the type is unknown.
-    private static let supportedImageTypes: [UTType] =
-        [.jpeg, .png, .tiff, .heic, .heif, .webP] + [UTType("public.jpeg-xl"), UTType("public.avif")].compactMap { $0 }
+    /// The formats the app reads (shared with the Share extension and the Info.plist).
+    private static let supportedImageTypes = PhotoImport.contentTypes
 
     /// The settings the copies were made with: when they change, the copies no longer match.
     struct CopySettings: Equatable {
@@ -188,6 +190,12 @@ struct ContentView: View {
         // follow a photo chosen there.
         .onAppear { publishSelection() }
         .onChange(of: selectedPhotos) { publishSelection() }
+        // Photos opened from the Finder, AirDrop or another app's Share menu (see IncomingPhotos):
+        // those received while the window was not there yet, then each new delivery.
+        .onAppear { takeIncomingPhotos() }
+        // Settings > AirDrop: the photos AirDrop saves in the chosen folder, while the app is open.
+        .task(id: settings.airDropFolderChanges) { await watchAirDrop() }
+        .onChange(of: IncomingPhotos.shared.deliveries) { takeIncomingPhotos() }
         .onChange(of: currentPhoto) { publishSelection() }
         .onChange(of: selection.selected) { followSelection() }
     }
@@ -298,7 +306,11 @@ struct ContentView: View {
                 PreviewPanel(photo: currentPhoto, hasPhotos: true, analysis: analysis,
                              sheets: PreviewPanel.Sheets(arrangement: arrangement, photos: selectedPhotos,
                                                          change: { sheetArrangement = $0 }, select: { previewPhoto = $0 }),
-                             showLayout: copiesGeneratedCount)
+                             showLayout: copiesGeneratedCount,
+                             cropPosition: currentPhoto.map { url in
+                                 Binding(get: { cropPositions[url] ?? .centre },
+                                         set: { cropPositions[url] = $0 == .centre ? nil : $0 })
+                             })
                     .padding(Design.l)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .layoutPriority(1)
@@ -418,6 +430,10 @@ struct ContentView: View {
         // Several photos per sheet: the places chosen in the Postcard layout view, with the copies.
         let sheets: [[URL?]]? = layout == .one || generatedSources.count != generatedCopies.count ? nil
             : arrangement.mapped(Dictionary(zip(generatedSources, generatedCopies), uniquingKeysWith: { first, _ in first }))
+        // Where the crop of each photo lies (Fill the paper), for its corrected copy.
+        let positions: [URL: CropPosition] = generatedSources.count != generatedCopies.count ? [:]
+            : Dictionary(zip(generatedCopies, generatedSources).compactMap { copy, source in cropPositions[source].map { (copy, $0) } },
+                         uniquingKeysWith: { first, _ in first })
         Task {
             let printer = printService.proposedPrinter(remembered: settings.printChoice)
             if let problem = await PrintMonitor.problemBeforePrinting(printer), !Self.confirmPrinting(despite: problem) {
@@ -428,7 +444,8 @@ struct ContentView: View {
             let outcome = if let sheets {
                 await printService.print(sheets: sheets, fit: fit, layout: layout, remembered: settings.printChoice, in: NSApp.keyWindow)
             } else {
-                await printService.print(files: files, fit: fit, layout: layout, remembered: settings.printChoice, in: NSApp.keyWindow)
+                await printService.print(files: files, fit: fit, layout: layout, remembered: settings.printChoice,
+                                         positions: positions, in: NSApp.keyWindow)
             }
             if let last = outcome.sent.last { settings.printChoice = PrintChoice(printer: last.printer, paper: last.paper) }
             switch outcome {
@@ -556,8 +573,57 @@ struct ContentView: View {
         return true
     }
 
+    /// Adds the photos received from outside the window, shows the first of them and says what
+    /// happened.
+    private func takeIncomingPhotos() {
+        let (photos, ignored) = IncomingPhotos.shared.take()
+        guard !photos.isEmpty || ignored > 0 else { return }
+        let before = selectedPhotos.count
+        addPhotos(photos)
+        let added = selectedPhotos.count - before
+        if let first = photos.first(where: { selectedPhotos.contains($0) }) { previewPhoto = first }
+        if ignored > 0 {
+            statusMessage = trn(ignored, one: "1 file received is not a photo the app can read (JPEG, JPEG XL, HEIC, AVIF, WebP, PNG, TIFF).",
+                                other: "%d files received are not photos the app can read (JPEG, JPEG XL, HEIC, AVIF, WebP, PNG, TIFF).")
+            statusKind = .warning
+        } else if added > 0 {
+            statusMessage = trn(added, one: "1 photo received was added to the list.", other: "%d photos received were added to the list.")
+            statusKind = .success
+        } else {
+            statusMessage = tr("The photos received are already in the list.")
+        }
+    }
+
+    /// Looks every two seconds for photos that AirDrop saved in the watched folder (Settings) and
+    /// hands them to IncomingPhotos, like the photos opened with the app. Stops when the option is
+    /// turned off or the window closes.
+    private func watchAirDrop() async {
+        let incoming = IncomingPhotos.shared
+        let folder: URL
+        do {
+            guard let chosen = try settings.airDropFolder() else { incoming.airDropStatus = nil; return }
+            folder = chosen
+        } catch {
+            AirDropWatcher.log.error("AirDrop folder cannot be opened: \(error.localizedDescription, privacy: .public)")
+            incoming.airDropStatus = AirDropStatus(problem: error.localizedDescription)
+            return
+        }
+        var watcher = AirDropWatcher(folder: folder)
+        var added = 0
+        let already = watcher.seenCount
+        AirDropWatcher.log.info("Watching \(folder.path, privacy: .public): \(already) items already there")
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(2))
+            let photos = watcher.scan()
+            added += photos.count
+            if !photos.isEmpty { incoming.receive(photos) }
+            incoming.airDropStatus = AirDropStatus(lastCheck: Date(), readable: watcher.lastScanReadable, added: added)
+        }
+    }
+
     private func removePhoto(_ url: URL) {
         selectedPhotos.removeAll { $0 == url }
+        cropPositions[url] = nil
         access.release(url)
         if previewPhoto == url { previewPhoto = selectedPhotos.first }
         resetGeneratedCopies()
@@ -566,6 +632,7 @@ struct ContentView: View {
     private func clearPhotos() {
         statusOverride = nil
         selectedPhotos.removeAll()
+        cropPositions.removeAll()
         access.releaseAll()
         previewPhoto = nil
         resetGeneratedCopies()

@@ -27,6 +27,9 @@ The app is free. If it gives you better prints, a coffee helps keep it going. â˜
   differ, which shadows the printer cannot reach and which colours it makes duller.
 - **Sharp, undistorted prints.** Each sheet is sent as the printer's own 300 dpi raster. A photo is
   resized at most once, and its proportions never change.
+- **Photos from other apps and from the iPhone.** Send them from the Share menu of Photos, the
+  Finder, Preview or Safari, open them with the app from the Finder, or let the photos you AirDrop
+  from the iPhone join the list by themselves (Settings > Files > AirDrop).
 - **One, two or four photos per sheet.** Drag them to the place you want; empty places stay white.
 - **Your originals stay untouched.** The app only reads them and writes corrected copies, which
   you can also save as PNG or JPEG.

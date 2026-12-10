@@ -50,8 +50,10 @@ jobs:
           repo="$GITHUB_REPOSITORY"
           build=true; reuse=""
           if [[ "$GITHUB_REF" == refs/heads/main && ( "$GITHUB_EVENT_NAME" == push || ( "$GITHUB_EVENT_NAME" == workflow_dispatch && "$RELEASE" == true ) ) ]]; then
-            runs=$(gh api "repos/$repo/actions/workflows/macos-build.yml/runs?head_sha=$GITHUB_SHA&event=push&status=success&per_page=50" \
-                     -q '.workflow_runs[] | select(.head_branch == "next" or .head_branch == "main") | .id' || true)
+            # The outcome is filtered here, not with the API's status=success: that filter did not
+            # return the run on next that had verified 1.0.3, so main built everything again.
+            runs=$(gh api "repos/$repo/actions/workflows/macos-build.yml/runs?head_sha=$GITHUB_SHA&event=push&per_page=50" \
+                     -q '.workflow_runs[] | select(.conclusion == "success" and (.head_branch == "next" or .head_branch == "main")) | .id' || true)
             for id in $runs; do
               [ "$id" = "$GITHUB_RUN_ID" ] && continue
               jobs=$(gh api "repos/$repo/actions/runs/$id/jobs" \
@@ -206,12 +208,15 @@ jobs:
 
   windows:
     # The tests that open windows, one after another (they drive the real windows through the
-    # accessibility API).
+    # accessibility API). Then, on next and pull requests, the windows rendered in the three themes
+    # for design review, with the build already made here (never fails the run; independent of
+    # the tests' outcome, so they also help to see what went wrong).
     needs: plan
     if: needs.plan.outputs.build == 'true'
     runs-on: xcode-27
     permissions:
-      contents: read
+      # contents: write only for the ui-snapshots branch (step "Publish window snapshots").
+      contents: write
     env:
       SELPHY_TEST_PRINTER_PROFILE: ${{ github.workspace }}/ICC-Profile165-CP1500c.icc
     steps:
@@ -247,33 +252,16 @@ jobs:
             grep -E "error:|Test Case .* failed" "$RUNNER_TEMP/windows.log" 2>/dev/null | head -30
           } | cut -c1-300 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
           echo "::notice title=swift test summary (window tests)::${body}"
-
-  snapshots:
-    # The windows rendered in the three themes for design review, beside the tests (never fails
-    # the run; independent of the tests' outcome, so they also help to see what went wrong).
-    needs: plan
-    if: needs.plan.outputs.build == 'true' && (github.ref == 'refs/heads/next' || github.event_name == 'pull_request')
-    runs-on: xcode-27
-    permissions:
-      # contents: write only for the ui-snapshots branch (step "Publish window snapshots").
-      contents: write
-    env:
-      SELPHY_TEST_PRINTER_PROFILE: ${{ github.workspace }}/ICC-Profile165-CP1500c.icc
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v7
-      - name: Select the newest Xcode
-        run: |
-          newest=$(ls -d /Applications/Xcode_*.app 2>/dev/null | grep -v -i beta | sort -V | tail -1)
-          if [ -n "$newest" ]; then sudo xcode-select -s "$newest/Contents/Developer"; fi
       - name: Render window snapshots (for design review; never fails the build)
+        if: ${{ !cancelled() && (github.ref == 'refs/heads/next' || github.event_name == 'pull_request') }}
         continue-on-error: true
         run: |
           mkdir -p "$RUNNER_TEMP/snapshots"
-          SELPHY_SNAPSHOT_DIR="$RUNNER_TEMP/snapshots" swift test --filter WindowTests/testRenderWindowSnapshots > "$RUNNER_TEMP/snap.log" 2>&1 || true
+          SELPHY_SNAPSHOT_DIR="$RUNNER_TEMP/snapshots" swift test --skip-build --filter WindowTests/testRenderWindowSnapshots > "$RUNNER_TEMP/snap.log" 2>&1 || true
           body=$( { tail -25 "$RUNNER_TEMP/snap.log"; ls -la "$RUNNER_TEMP/snapshots"; } | cut -c1-240 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
           echo "::notice title=window snapshots::${body}"
       - name: Upload window snapshots
+        if: ${{ !cancelled() && (github.ref == 'refs/heads/next' || github.event_name == 'pull_request') }}
         uses: actions/upload-artifact@v7
         with:
           name: window-snapshots
@@ -282,7 +270,7 @@ jobs:
       - name: Publish window snapshots to the ui-snapshots branch (design review of next)
         # The artifact storage is not reachable from every review environment; the branch is.
         # One commit, replaced on every push of next: the branch never grows.
-        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/next' }}
+        if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/next' }}
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
@@ -300,6 +288,7 @@ jobs:
             commit -q -m "Window snapshots of ${GITHUB_SHA::7}"
           git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/ui-snapshots
 
+
   large-images:
     # The very large image tests at full camera size (6000 x 4000, 24 MP): before every release,
     # also when the release reuses the app verified on next, and on main when it is built.
@@ -307,7 +296,8 @@ jobs:
     if: >-
       needs.plan.result == 'success' &&
       (startsWith(github.ref, 'refs/tags/v') ||
-       (github.ref == 'refs/heads/main' && (needs.plan.outputs.build == 'true' || (github.event_name == 'workflow_dispatch' && inputs.release))))
+       (github.event_name == 'workflow_dispatch' && inputs.release) ||
+       (github.ref == 'refs/heads/main' && needs.plan.outputs.build == 'true'))
     runs-on: xcode-27
     permissions:
       contents: read
@@ -342,13 +332,15 @@ jobs:
           echo "::notice title=very large images (24 MP)::${body}"
 
   release:
-    # Publishes a GitHub release from main (manual) or when a v* tag is pushed. The app is the one
+    # Publishes a GitHub release from main (manual) or when a v* tag is pushed. A manual release
+    # from any other branch (a feature line such as 1.1 before it reaches main) is a pre-release
+    # and never the latest one, so the app's update check (full releases only) does not offer it. The app is the one
     # built and verified for this very commit: by this run, or by the run on next or main that
     # already passed every job (checked by the plan job), so it is never built twice. The very
     # large image tests at 24 MP always run in this run first.
     if: >-
       always() && needs.plan.result == 'success' && needs['large-images'].result == 'success' &&
-      (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release && github.ref == 'refs/heads/main')) &&
+      (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release)) &&
       (needs.plan.outputs.reuse_run != '' ||
        (needs.core-linux.result == 'success' && needs.test.result == 'success' &&
         needs.windows.result == 'success' && needs.package.result == 'success'))
@@ -396,5 +388,7 @@ jobs:
           name: v${{ env.VERSION }}
           body_path: notes.md
           # 0.x releases are pre-releases: not yet fully verified (see Documentation/ROADMAP.md).
-          prerelease: ${{ startsWith(env.VERSION, '0.') }}
+          # So is a release from a branch other than main.
+          prerelease: ${{ startsWith(env.VERSION, '0.') || github.ref != 'refs/heads/main' }}
+          make_latest: ${{ github.ref == 'refs/heads/main' && !startsWith(env.VERSION, '0.') }}
           files: dist/*

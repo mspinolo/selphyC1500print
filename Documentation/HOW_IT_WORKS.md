@@ -29,7 +29,7 @@ What the app does:
 - The corrected copies keep the full resolution of the photo: the image is scaled once only, when printing.
 - The SELPHY prints at 300 dpi only. The app makes each sheet into the printer's own raster (1181 × 1748 dots for the borderless Postcard, 100 × 148 mm; fewer with a border), so macOS has nothing left to scale or convert.
 - A photo is resampled only when its size differs from its place on the sheet: once, with Lanczos in linear light, so that fine detail is not darkened as it is when gamma-encoded values are averaged. A photo that lies the other way is turned a quarter turn, which needs no resampling, and placed on whole dots.
-- The proportions of a photo never change: nothing is ever stretched. With one photo per sheet, *Fit the whole image* (default) leaves white margins where the photo's proportions differ from the paper's, and *Fill the paper* covers the sheet by cropping the edges. With two or four photos per sheet, each photo is scaled whole into its part of the sheet, never cropped, with a 2 mm white border between the photos and around them.
+- The proportions of a photo never change: nothing is ever stretched. With one photo per sheet, *Fit the whole image* (default) leaves white margins where the photo's proportions differ from the paper's, and *Fill the paper* covers the sheet by cropping the edges, by default equally on both sides; dragging the photo in the Postcard layout view chooses which part is kept (the same offset, on whole dots, in the printed raster; turned with the photo when it lies the other way). With two or four photos per sheet, each photo is scaled whole into its part of the sheet, never cropped, with a 2 mm white border between the photos and around them.
 
 What you can do:
 
@@ -48,6 +48,7 @@ What you can do:
 - A standard Mac window: photo sidebar with the state of each copy, preview, inspector with the settings and the analysis, actions in the toolbar and in the File menu (⌘O, ⌘R, ⌘S, ⌘P); a welcome screen with the three steps.
 - English and Italian; neutral grey theme by default (for judging colours), light and dark on request.
 - Inputs: JPEG, JPEG XL, HEIC/HEIF, AVIF, WebP, PNG, TIFF (8/16 bit; HDR — PQ/HLG — refused, any embedded RGB profile, greyscale/CMYK converted); EXIF orientation applied; originals never modified.
+- Photos from other apps: a **Share extension** (the macOS Share menu of Photos, Finder, Preview, Safari…), the Finder's **Open With** and the Dock icon (the app is only offered, never made the default), so also the photos AirDrop received from an iPhone; optionally (Settings > Files > AirDrop) the photos AirDrop saves in Downloads join the list by themselves while the app is open.
 
 ## Color workflow: important caveat
 
@@ -58,6 +59,8 @@ This is a compensation workflow, not a conventional fully colour-managed print p
 ## Files and privacy
 
 - Source images are never modified; the app only reads them.
+- **Received photos**: a photo another app only lends (Photos and the Share menu hand over temporary files) is copied into the app's own folder of received photos (in its sandbox caches), emptied at every launch. The Share extension copies the shared photos, byte for byte, into its own temporary folder before opening them with the app. Photos opened from your folders (Downloads, where AirDrop puts them, Pictures, a disk) are used where they are.
+- **AirDrop option** (Settings > Files > AirDrop, off by default): the app gets read-only access to the folder you choose (Downloads) and, while it is open, looks at it every two seconds for new photos that macOS marks as received with AirDrop (the quarantine attribute names the sharing service); a photo file that appears empty, as AirDrop creates them, is followed until it is complete and marked. It never moves, renames or deletes anything there.
 - **Temporary copies**: "Generate corrected copies" writes the corrected files to a session folder, by default in the system temporary folder. In **Settings > Files** you can choose another folder (for example on a larger disk): the app then uses a subfolder named "SELPHY CP1500 Print temporary" inside it. Sessions older than 24 hours are removed when new copies are made; only the app's own session folders in that subfolder are removed, never anything else.
 - **Saving**: "Save" (toolbar, ⌘S) copies the corrected files to a folder you choose. Files already there are never overwritten or deleted (a number is added to the name). The save folder is remembered between launches.
 - A running conversion shows progress and can be cancelled (no files are left behind).
@@ -98,10 +101,12 @@ Requirements:
 swift build
 swift run
 swift test              # macOS suite
-scripts/make-app.sh     # sandboxed, ad-hoc signed .app (see RELEASE.md)
+scripts/make-app.sh     # sandboxed, ad-hoc signed .app with its Share extension (see RELEASE.md)
 ```
 
 The portable colour core also builds and tests on Linux with CMake (see Tests above).
+
+The Share extension is the SwiftPM executable `SELPHYShareExtension` (it starts in `NSExtensionMain`, set as the linker's entry point); `scripts/make-app.sh` puts it in `Contents/PlugIns/SELPHYShare.appex` with `Packaging/ShareExtension/Info.plist` and its own sandbox entitlements. What it shares with the app (formats, copies of lent photos) is the library `PhotoImport`.
 
 The interface tests drive the windows through the macOS accessibility API. To run them on your Mac, give the app you run `swift test` from (Terminal, Xcode) access in **System Settings > Privacy & Security > Accessibility**; without it they are skipped (in CI they must run, and fail instead).
 

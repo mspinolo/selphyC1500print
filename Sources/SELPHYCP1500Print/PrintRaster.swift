@@ -220,14 +220,18 @@ enum PrintRaster {
     }
 
     /// The printable area filled with the picture: turned if it lies the other way, resampled to
-    /// the placed size only if that differs from its own, centred on whole dots; white elsewhere.
-    static func render(_ source: Bitmap, area: PixelRect, fit: PrintFit) throws -> Bitmap {
-        let picture = needsTurn(width: source.width, height: source.height, area: area) ? turned(source) : source
+    /// the placed size only if that differs from its own, on whole dots; white elsewhere. Centred,
+    /// or with `.fill` where `position` (on the photo's own axes) puts the crop.
+    static func render(_ source: Bitmap, area: PixelRect, fit: PrintFit, position: CropPosition = .centre) throws -> Bitmap {
+        let turn = needsTurn(width: source.width, height: source.height, area: area)
+        let picture = turn ? turned(source) : source
         let size = placedSize(width: picture.width, height: picture.height, area: area, fit: fit)
         let placed = try resampled(picture, width: size.width, height: size.height)
         var sheet = Bitmap(white: area.width, area.height)
-        // Centred on whole dots; a negative offset (fill) crops the overflow.
-        sheet.paste(placed, x: (area.width - placed.width) / 2, y: (area.height - placed.height) / 2)
+        let p = fit == .fill ? (turn ? position.turned : position) : .centre
+        // A negative offset (fill) crops the overflow.
+        sheet.paste(placed, x: CropPosition.offset(area: area.width, placed: placed.width, fraction: p.x),
+                    y: CropPosition.offset(area: area.height, placed: placed.height, fraction: p.y))
         return sheet
     }
 

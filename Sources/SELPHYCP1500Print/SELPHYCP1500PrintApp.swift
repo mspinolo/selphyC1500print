@@ -3,9 +3,26 @@ import SwiftUI
 
 /// A single-window utility: closing the last window quits the app. Without this the process stayed
 /// alive with no window (the "New Window" command is removed), and could not be reopened.
+@MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    /// Where photos opened from outside go (tests give their own).
+    var incoming: IncomingPhotos = .shared
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         true
+    }
+
+    /// The photos received in an earlier session are no longer in any list.
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        incoming.clearFolder()
+    }
+
+    /// Photos opened with the app from the Finder (Open With, the Dock icon, the files AirDrop
+    /// received) or sent from another app's Share menu through the Share extension: they join the
+    /// list of the main window. Implemented here, so that SwiftUI does not open a window per file.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        incoming.receive(urls)
+        application.activate()
     }
 }
 

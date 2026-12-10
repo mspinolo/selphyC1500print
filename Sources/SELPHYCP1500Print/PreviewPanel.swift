@@ -15,6 +15,8 @@ struct PreviewPanel: View {
     var sheets: Sheets? = nil
     /// Changes when the corrected copies have been generated: the preview then shows the Postcard layout.
     var showLayout: Int = 0
+    /// With *Fill the paper*, where the crop of the photo on screen lies (dragged in the Postcard layout).
+    var cropPosition: Binding<CropPosition>? = nil
 
     struct Sheets {
         let arrangement: SheetArrangement
@@ -293,11 +295,17 @@ struct PreviewPanel: View {
                 // Its own width: a narrower slot does not shrink a segmented control, it spills
                 // out of it, over the text beside it and past the leading edge.
                 .fixedSize()
-                Text(tr("Shows the sheet as the print dialog would place the image; the dimmed part is cut off."))
+                Text(settings.printFit == .fill && cropPosition != nil
+                     ? tr("Drag the photo to choose which part stays on the sheet; the dimmed part is cut off.")
+                     : tr("Shows the sheet as the print dialog would place the image; the dimmed part is cut off."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(3)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                if settings.printFit == .fill, let cropPosition, cropPosition.wrappedValue != .centre {
+                    Button(tr("Centre")) { cropPosition.wrappedValue = .centre }
+                        .help(tr("Put the crop back in the middle of the photo."))
+                }
             }
         default:
             EmptyView()
@@ -315,7 +323,8 @@ struct PreviewPanel: View {
                         SheetsLayoutView(arrangement: sheets.arrangement, layout: settings.photosPerSheet, listPhotos: sheets.photos,
                                          current: photo, onChange: sheets.change, select: sheets.select)
                     } else {
-                        PostcardLayoutView(image: preview.corrected, fit: settings.printFit, layout: settings.photosPerSheet)
+                        PostcardLayoutView(image: preview.corrected, fit: settings.printFit, layout: settings.photosPerSheet,
+                                           position: cropPosition)
                     }
                 } else {
                     ZoomContainer(
@@ -481,6 +490,17 @@ struct PostcardLayoutView: View {
     let image: CGImage
     let fit: PrintFit
     var layout: SheetLayout = .one
+    /// With `.fill` and one photo per sheet: where the crop lies; the photo can be dragged to move it.
+    var position: Binding<CropPosition>? = nil
+    /// The position when the drag started.
+    @State private var dragStart: CropPosition?
+
+    /// The position after dragging the photo by `translation` points, from `start`: the photo
+    /// follows the pointer; only the overflowing directions move, within the photo's edges.
+    static func dragged(_ start: CropPosition, by translation: CGSize, overflow: CGSize) -> CropPosition {
+        CropPosition(x: overflow.width > 0.5 ? start.x - translation.width / overflow.width : start.x,
+                     y: overflow.height > 0.5 ? start.y - translation.height / overflow.height : start.y)
+    }
 
     var body: some View {
         if layout == .one { single } else { sheet }
@@ -553,8 +573,10 @@ struct PostcardLayoutView: View {
                 y: (geometry.size.height - 16 - sheetWidth / aspect) / 2,
                 width: sheetWidth, height: sheetWidth / aspect
             )
+            let current = position?.wrappedValue ?? .centre
             let rect = PrintLayout.imageRect(
-                imageSize: CGSize(width: image.width, height: image.height), in: sheet, fit: fit)
+                imageSize: CGSize(width: image.width, height: image.height), in: sheet, fit: fit, position: current)
+            let movable = fit == .fill && position != nil
             ZStack(alignment: .topLeading) {
                 Image(decorative: image, scale: 1)
                     .resizable()
@@ -578,6 +600,23 @@ struct PostcardLayoutView: View {
                     .stroke(Color.secondary, lineWidth: 1)
                     .frame(width: sheet.width, height: sheet.height)
                     .position(x: sheet.midX, y: sheet.midY)
+                if movable, let position {
+                    // Over the whole photo, the cut-off parts included: drag to move the crop.
+                    Color.clear
+                        .contentShape(Rectangle())
+                        .frame(width: rect.width, height: rect.height)
+                        .position(x: rect.midX, y: rect.midY)
+                        .pointerStyle(dragStart == nil ? .grabIdle : .grabActive)
+                        .gesture(DragGesture(minimumDistance: 1)
+                            .onChanged { value in
+                                let start = dragStart ?? current
+                                dragStart = start
+                                position.wrappedValue = Self.dragged(start, by: value.translation,
+                                                                     overflow: CGSize(width: rect.width - sheet.width, height: rect.height - sheet.height))
+                            }
+                            .onEnded { _ in dragStart = nil })
+                        .accessibilityLabel(tr("Photo on the sheet: drag to choose which part stays on the sheet"))
+                }
                 Text(tr("Postcard 100 × 148 mm"))
                     .font(.caption)
                     .foregroundStyle(.secondary)

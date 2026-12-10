@@ -4,6 +4,54 @@ Versioning: `0.0.x` pre-releases while verification is incomplete; `1.0.0` only 
 checklist in `Documentation/RELEASE.md` is fully ticked.
 
 ## [Unreleased]
+- Merged 1.0.3 from `main`: the repository moved to `github.com/mik12358/selphyC1500print` (update check, Help menu links, documentation).
+- CI (from `next`, 2026-12-10): a commit already verified on `next` is reused again on `main` and
+  by the release; the window snapshots are rendered in the job `windows` with its build (one macOS
+  runner less per run). Same checks as before.
+
+## [1.1.0] - 2026-12-09
+Photos from other apps and from the iPhone: Share menu, Open With, AirDrop added by itself, and the crop of *Fill the paper* moved by dragging. Pre-release from the 1.1 branch (includes 1.0.2), not yet on main.
+
+### Added
+- **Share menu**: a Share extension, *SELPHY CP1500 Print* in the Share menu of Photos, the
+  Finder, Preview, Safari and the other apps that share images. The shared photos, copied byte
+  for byte, open in the app and join the list as if dropped on it.
+- **Open With, Dock icon and AirDrop**: the app declares the photo formats it reads (as a viewer,
+  rank *Alternate*: it never becomes their default app), so it is offered in the Finder's Open
+  With menu and takes photos dropped on its Dock icon, also those AirDrop received from an iPhone
+  (in Downloads).
+- **AirDrop, automatically** (Settings > Files > AirDrop, off by default; owner's choice 2026-12-07):
+  with Downloads chosen once (read-only access), the photos that arrive there with AirDrop while
+  the app is open join the list by themselves. Only new photos, only those macOS marks as
+  received with AirDrop (quarantine agent of the sharing service), only once each and when
+  complete; nothing in the folder is moved or deleted. Settings shows the time of the last check
+  and the photos added, or why the folder cannot be read; the watch logs what it sees (subsystem
+  `it.spinolo.selphycp1500print`, category AirDrop). It restarts only when the folder is chosen
+  or the option turned off, not when its bookmark is renewed (first test on the owner's Mac: the
+  photo was not picked up). AirDrop first creates the received file empty and without its mark,
+  then fills it (seen in the log on the owner's Mac): a new photo file first seen empty is taken
+  as an AirDrop transfer (owner's rule) and followed for as long as the app is open, then handed
+  over once complete and marked by AirDrop (the mark checked right before, as a second safety);
+  a photo that appears whole needs the mark within 120 seconds (AirDrop can be slow), or it is left alone.
+- **Move the crop with *Fill the paper*** (owner request, 2026-12-08): in the Postcard layout
+  view, drag the photo to choose which part stays on the sheet; **Centre** puts it back. Only the
+  crop moves (size and proportions unchanged, the sheet still filled); the printed raster uses the
+  same position, for each photo, also when it is turned to lie like the sheet. The middle prints
+  exactly as before. Tests on the raster, the preview and the drag.
+- Photos that another app only lends (temporary files, other apps' containers) are copied into
+  the app's own folder of received photos, emptied at every launch; the originals are only read.
+  The status line says how many photos were added and how many files were left out.
+- Tests: formats agreed between the app, the extension and the Info.plist; copies never
+  overwrite and the same photo is not copied twice; which files are lent; the app's inbox; the
+  AirDrop watch (new, complete, AirDrop-only, once; the option remembered and turned off).
+  `scripts/verify-app.sh` checks the extension in the bundle (extension point, version,
+  executable, entry point, principal class, signature, sandbox). The colour pipeline is not
+  touched.
+
+### Changed
+- The release workflow can publish from a branch other than `main`: such a release is always a
+  pre-release and never the latest, so the update check of 1.0.x (full releases only) does not
+  offer it.
 
 ## [1.0.3] - 2026-12-09
 The project moved to github.com/mik12358/selphyC1500print: the update check and the app's links now point there.
